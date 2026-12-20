@@ -269,10 +269,29 @@ class TestHandleGenerate:
         assert image is None
         assert "⚠️" in status
 
-    def test_valid_prompt_returns_pil_image(self):
-        image, _, _, status = self._run()
-        assert isinstance(image, Image.Image)
+    def test_valid_prompt_returns_png_filepath(self):
+        path, _, _, status = self._run()
+        assert isinstance(path, str)
+        assert path.endswith(".png")
         assert "✅" in status
+
+    def test_png_file_exists_on_disk(self):
+        import os
+        path, _, _, _ = self._run()
+        assert os.path.isfile(path)
+
+    def test_png_file_is_valid_png(self):
+        from PIL import Image as PILImage
+        path, _, _, _ = self._run()
+        img = PILImage.open(path)
+        assert img.format == "PNG"
+
+    def test_png_file_is_rgb_512x512(self):
+        from PIL import Image as PILImage
+        path, _, _, _ = self._run()
+        img = PILImage.open(path)
+        assert img.mode == "RGB"
+        assert img.size == (512, 512)
 
     def test_explicit_seed_is_used_and_displayed(self):
         _, seed_display, _, _ = self._run(seed=1234, random_seed=False)
@@ -294,8 +313,9 @@ class TestHandleGenerate:
 
     def test_generation_uses_steps_from_input(self):
         """Verify steps are forwarded without error at boundary values."""
-        image, _, _, status = self._run(steps=1)
-        assert isinstance(image, Image.Image)
+        path, _, _, status = self._run(steps=1)
+        assert isinstance(path, str)
+        assert path.endswith(".png")
 
     def test_backend_error_returns_error_message(self):
         """Simulate a backend RuntimeError and confirm graceful handling."""
@@ -312,11 +332,20 @@ class TestHandleGenerate:
         finally:
             app_module._backend = original_backend
 
-    def test_generate_twice_same_seed_same_image(self):
-        """MockBackend is deterministic for same prompt+seed."""
-        img1, _, _, _ = self._run(prompt="a cat", seed=99, random_seed=False)
-        img2, _, _, _ = self._run(prompt="a cat", seed=99, random_seed=False)
+    def test_generate_twice_same_seed_same_png_pixels(self):
+        """MockBackend is deterministic: same prompt+seed → identical PNG pixel data."""
+        from PIL import Image as PILImage
+        path1, _, _, _ = self._run(prompt="a cat", seed=99, random_seed=False)
+        path2, _, _, _ = self._run(prompt="a cat", seed=99, random_seed=False)
+        img1 = PILImage.open(path1)
+        img2 = PILImage.open(path2)
         assert img1.tobytes() == img2.tobytes()
+
+    def test_concurrent_generations_use_distinct_files(self):
+        """Each generate call must produce a unique file path (no overwrite risk)."""
+        path1, _, _, _ = self._run(prompt="a cat", seed=1)
+        path2, _, _, _ = self._run(prompt="a cat", seed=2)
+        assert path1 != path2
 
 
 # ---------------------------------------------------------------------------
